@@ -23,6 +23,13 @@ public sealed class OpenApiStepDefinitions(ScenarioContext scenarioContext)
         scenarioContext["OpenAPISpecification"] = specification;
     }
 
+    [Given("the OpenAPI JSON specification:")]
+    public void GivenTheOpenAPIJsonSpecification(string specification)
+    {
+        scenarioContext["OpenAPISpecification"] = specification;
+        scenarioContext["OpenAPIFileExtension"] = "json";
+    }
+
     [When("the code generator is executed")]
     public void WhenTheCodeGeneratorIsExecuted()
     {
@@ -35,9 +42,10 @@ public sealed class OpenApiStepDefinitions(ScenarioContext scenarioContext)
         GeneratorDriver driver = CSharpGeneratorDriver.Create(generator);
 
         // Add the OpenAPI specification as an additional file
-        driver = driver.AddAdditionalTexts(
-            [new TestAdditionalFile("test.yaml", specification)]
-        );
+        var extension = scenarioContext.ContainsKey("OpenAPIFileExtension")
+            ? (string)scenarioContext["OpenAPIFileExtension"]
+            : "yaml";
+        driver = driver.AddAdditionalTexts([new TestAdditionalFile($"test.{extension}", specification)]);
 
         // To run generators, we can use an empty compilation
         var compilation = CSharpCompilation.Create(nameof(OpenApiStepDefinitions));
@@ -48,6 +56,24 @@ public sealed class OpenApiStepDefinitions(ScenarioContext scenarioContext)
         // Store the generated code in the scenario context
         scenarioContext["GeneratedCompilation"] = newCompilation;
         scenarioContext["Diagnostics"] = diagnostics;
+    }
+
+    [Then("the generated code should compile without errors or nullable initialization warnings")]
+    public void ThenTheGeneratedCodeShouldCompile()
+    {
+        var diagnostics = (ImmutableArray<Diagnostic>)scenarioContext["Diagnostics"];
+        diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error || diagnostic.Id == "CS8785")
+            .ShouldBeEmpty();
+
+        var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
+            .Split(Path.PathSeparator)
+            .Select(path => MetadataReference.CreateFromFile(path));
+        var compilation = ((CSharpCompilation)scenarioContext["GeneratedCompilation"])
+            .AddReferences(references)
+            .WithOptions(new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
+        compilation.GetDiagnostics()
+            .Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error || diagnostic.Id == "CS8618")
+            .ShouldBeEmpty();
     }
 
     [Then("the following code should be generated for the class {word}:")]

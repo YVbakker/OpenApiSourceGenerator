@@ -11,6 +11,12 @@ namespace OpenApiSourceGenerator.Mappers;
 /// </summary>
 public static class TypeMapper
 {
+    public static JsonSchemaType? GetNonNullableType(JsonSchemaType? type) =>
+        type & ~JsonSchemaType.Null;
+
+    public static bool IsNullable(JsonSchemaType? type) =>
+        type.HasValue && (type.Value & JsonSchemaType.Null) != 0;
+
     /// <summary>
     /// Resolves the C# type syntax for a primitive JSON schema type, honoring the
     /// OpenAPI <c>format</c> keyword where a supported, more specific mapping exists.

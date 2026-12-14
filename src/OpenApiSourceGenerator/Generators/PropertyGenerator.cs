@@ -51,7 +51,7 @@ public class PropertyGenerator
 
         // Optional properties may be absent/null, so annotate them as nullable to avoid
         // CS8618 warnings (reference types) and to distinguish "unset" from a default value type.
-        if (!isRequired)
+        if (!isRequired || TypeMapper.IsNullable(schema.Value.Type))
         {
             type = NullableType(type);
         }
@@ -66,7 +66,7 @@ public class PropertyGenerator
         TypeNameAllocator? typeNameAllocator)
     {
         if (schema is OpenApiSchemaReference schemaReference
-            && (schemaReference.Type is JsonSchemaType.Object || EnumGenerator.IsEnumSchema(schemaReference)))
+            && (TypeMapper.GetNonNullableType(schemaReference.Type) is JsonSchemaType.Object || EnumGenerator.IsEnumSchema(schemaReference)))
         {
             var referenceId = schemaReference.Reference.Id ?? schemaReference.Reference.ReferenceV3 ?? name;
             return ParseTypeName(typeNameAllocator?.Resolve(referenceId) ?? referenceId.ToPascalCase());
@@ -77,10 +77,10 @@ public class PropertyGenerator
             return ParseTypeName(resolvedTypeName);
         }
 
-        return schema.Type switch
+        return TypeMapper.GetNonNullableType(schema.Type) switch
         {
             null => throw new NotImplementedException("Schema type cannot be null"),
-            JsonSchemaType.Null => throw new NotImplementedException("Null types are not yet supported"),
+            0 => PredefinedType(Token(SyntaxKind.ObjectKeyword)),
 
             var t when TypeMapper.IsPrimitiveType(t) =>
                 TypeMapper.GetPrimitiveTypeSyntax(t, schema.Format),
@@ -96,8 +96,14 @@ public class PropertyGenerator
 
     private static TypeSyntax CreateArrayItemTypeSyntax(IOpenApiSchema items, TypeNameAllocator? typeNameAllocator)
     {
+        var type = CreateNonNullableArrayItemTypeSyntax(items, typeNameAllocator);
+        return TypeMapper.IsNullable(items.Type) ? NullableType(type) : type;
+    }
+
+    private static TypeSyntax CreateNonNullableArrayItemTypeSyntax(IOpenApiSchema items, TypeNameAllocator? typeNameAllocator)
+    {
         if (items is OpenApiSchemaReference itemReference
-            && (itemReference.Type is JsonSchemaType.Object || EnumGenerator.IsEnumSchema(itemReference)))
+            && (TypeMapper.GetNonNullableType(itemReference.Type) is JsonSchemaType.Object || EnumGenerator.IsEnumSchema(itemReference)))
         {
             var referenceId = itemReference.Reference.Id
                 ?? itemReference.Reference.ReferenceV3
@@ -108,8 +114,9 @@ public class PropertyGenerator
         if (items.Type is null)
             throw new NotImplementedException("Schema type cannot be null");
 
-        return items.Type switch
+        return TypeMapper.GetNonNullableType(items.Type) switch
         {
+            0 => PredefinedType(Token(SyntaxKind.ObjectKeyword)),
             var t when TypeMapper.IsPrimitiveType(t) =>
                 TypeMapper.GetPrimitiveTypeSyntax(t, items.Format),
 

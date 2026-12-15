@@ -6,6 +6,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.OpenApi;
+using OpenApiSourceGenerator.Mappers;
 using static Microsoft.CodeAnalysis.CSharp.SyntaxFactory;
 
 namespace OpenApiSourceGenerator.Generators;
@@ -22,14 +23,15 @@ public class EnumGenerator
             throw new ArgumentException("Schema does not define enum values", nameof(schema));
         }
 
-        var enumValues = schema.Enum;
+        var enumValues = schema.Enum.Where(value => value is not null && !JsonNullSentinel.IsJsonNullSentinel(value));
+        var schemaType = TypeMapper.GetNonNullableType(schema.Type);
         var generatedEnumName = enumName.ToPascalCase();
         var usedNames = new HashSet<string>(StringComparer.Ordinal) { generatedEnumName };
         var enumDeclaration = EnumDeclaration(generatedEnumName)
             .AddModifiers(Token(SyntaxKind.PublicKeyword))
-            .AddMembers([.. enumValues.Select((value, index) => GenerateMember(value, schema.Type, index, usedNames))]);
+            .AddMembers([.. enumValues.Select((value, index) => GenerateMember(value, schemaType, index, usedNames))]);
 
-        if (schema.Type is JsonSchemaType.String)
+        if (schemaType is JsonSchemaType.String)
         {
             enumDeclaration = enumDeclaration.AddAttributeLists(
                 AttributeList(SingletonSeparatedList(
@@ -48,9 +50,9 @@ public class EnumGenerator
         return enumDeclaration;
     }
 
-public static bool IsEnumSchema(IOpenApiSchema schema)
+    public static bool IsEnumSchema(IOpenApiSchema schema)
     {
-        return (schema.Type is JsonSchemaType.String or JsonSchemaType.Integer)
+        return (TypeMapper.GetNonNullableType(schema.Type) is JsonSchemaType.String or JsonSchemaType.Integer)
             && schema.Enum is { Count: > 0 };
     }
 
@@ -203,7 +205,7 @@ public static bool IsEnumSchema(IOpenApiSchema schema)
     /// </summary>
     private static SyntaxKind? DetermineIntegerBackingTypeKeyword(IOpenApiSchema schema)
     {
-        if (schema.Type is not JsonSchemaType.Integer || schema.Enum is null)
+        if (TypeMapper.GetNonNullableType(schema.Type) is not JsonSchemaType.Integer || schema.Enum is null)
         {
             return null;
         }
@@ -214,7 +216,7 @@ public static bool IsEnumSchema(IOpenApiSchema schema)
 
         foreach (var enumValue in schema.Enum)
         {
-            if (!TryGetIntegerValue(enumValue, out var integerValue))
+            if (enumValue is null || !TryGetIntegerValue(enumValue, out var integerValue))
             {
                 continue;
             }

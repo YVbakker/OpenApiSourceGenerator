@@ -76,9 +76,9 @@ The generator will create:
 ```csharp
 public class Pet
 {
-    public int Id { get; set; }
-    public string Name { get; set; }
-    public PetStatus Status { get; set; }
+    public int? id { get; set; }
+    public string? name { get; set; }
+    public PetStatus? status { get; set; }
 }
 
 public enum PetStatus
@@ -94,9 +94,9 @@ Use the generated classes in your code:
 ```csharp
 var pet = new Pet
 {
-    Id = 1,
-    Name = "Fluffy",
-    Status = PetStatus.Available
+    id = 1,
+    name = "Fluffy",
+    status = PetStatus.Available
 };
 ```
 
@@ -113,7 +113,7 @@ The following OpenAPI features are currently **not supported** or only **partial
 | `required` properties | ✅ Supported | Emits C# `required` modifier |
 | `enum` | ✅ Supported | String enum values generate named C# enum members; integer enum values generate named members with numeric assignments. Inline property enums generate a separate enum named after the containing schema and property. |
 | `format` | ⚠️ Partially supported | Supported `type` + `format` combinations map to more precise C# types (see [Format Support](#format-support) below); unrecognized or missing `format` values deterministically fall back to the base `type` mapping. |
-| `nullable` / OAS 3.1 null unions | ❌ Not supported | `type: null` or union types including `null` throw a `NotImplementedException`. See [#88](https://github.com/YVbakker/OpenApiSourceGenerator/issues/88) |
+| `nullable` / OAS 3.1 null unions | ✅ Supported | Nullable properties and array items use C# nullable types; see [Nullability](#nullability). |
 | `oneOf` / `anyOf` / `allOf` | ❌ Not supported | Composition keywords are not handled and are silently skipped. See [#91](https://github.com/YVbakker/OpenApiSourceGenerator/issues/91) |
 | `additionalProperties` | ❌ Not supported | Dictionary/map schemas are not generated. See [#89](https://github.com/YVbakker/OpenApiSourceGenerator/issues/89) |
 | Non-object top-level schemas | ⚠️ Partially supported | Top-level enum schemas generate C# enums; other non-object schemas are silently skipped |
@@ -127,7 +127,13 @@ String enum values are converted to PascalCase member names by removing non-alph
 
 Generated string enums use `System.Text.Json.Serialization.JsonStringEnumConverter` with `JsonStringEnumMemberNameAttribute` to preserve the original OpenAPI wire values.
 
-Nullable enum schemas follow the current nullable limitation: generated enum properties are not emitted as nullable, and OAS 3.1 null unions remain unsupported.
+### Nullability
+
+OpenAPI 3.0 `nullable: true` and OpenAPI 3.1 type arrays containing `null` generate nullable C# types, including for enums, references, arrays, and array items. For example, a required nullable integer becomes `required public int?`, and a nullable array of nullable strings becomes `List<string?>?`. Generated classes enable nullable reference annotations.
+
+As before, properties not listed in `required` are nullable even if their schema does not explicitly allow null. A required nullable property still has the `required` modifier: it must be initialized, but its value may be null. A schema with only `type: null` is represented as `object?`, which cannot enforce that the value is always null.
+
+Type unions with more than one non-null type and nullable schemas expressed through `oneOf`, `anyOf`, or `allOf` are not supported. Non-enum, non-object top-level schemas are not generated.
 
 ### Format Support
 
@@ -150,7 +156,6 @@ The following `type` + `format` combinations map to more precise C# types. Any o
 
 The following schema patterns will cause the generator to throw a `NotImplementedException` during compilation, which surfaces as a `CS8785` diagnostic:
 
-- A property or schema with `type: null`
 - An array property (`type: array`) without an `items` definition
 - An array `items` schema that is not a primitive type or an object reference (e.g. `items: { type: array }`)
 
@@ -159,7 +164,6 @@ The following schema patterns will cause the generator to throw a `NotImplemente
 Until full support is added, consider the following workarounds:
 
 - **`format`**: For `format` values not listed in [Format Support](#format-support), post-process the generated code to use the required property type.
-- **`nullable`**: Avoid using `type: null` or OAS 3.1 null union types in schemas until support is added in [#88](https://github.com/YVbakker/OpenApiSourceGenerator/issues/88).
 - **`oneOf`/`anyOf`/`allOf`**: Replace composition with explicit property duplication in your spec, or define types manually.
 - **`additionalProperties`**: Define dictionary properties manually.
 - **Build-time failures**: If the generator encounters an unsupported schema, it throws a `NotImplementedException` that surfaces as a `CS8785` diagnostic, failing the build. Remove or exclude the problematic schema(s) from your spec until support is available.

@@ -4,6 +4,7 @@ using System.Linq;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.OpenApi;
 using OpenApiSourceGenerator.Generators;
+using OpenApiSourceGenerator.Mappers;
 using OpenApiSourceGenerator.Model;
 
 namespace OpenApiSourceGenerator.Processors;
@@ -34,7 +35,7 @@ public class SchemaProcessor(PropertyGenerator propertyGenerator, ClassGenerator
             return results;
         }
 
-        if (schema.Type is not JsonSchemaType.Object)
+        if (TypeMapper.GetNonNullableType(schema.Type) is not JsonSchemaType.Object)
         {
             return results;
         }
@@ -67,7 +68,7 @@ public class SchemaProcessor(PropertyGenerator propertyGenerator, ClassGenerator
 
             // Inline objects and enums declare their own type, so they need a name of their own
             if (property.Value is not OpenApiSchemaReference
-                && (property.Value.Type is JsonSchemaType.Object || EnumGenerator.IsEnumSchema(property.Value)))
+                && (TypeMapper.GetNonNullableType(property.Value.Type) is JsonSchemaType.Object || EnumGenerator.IsEnumSchema(property.Value)))
             {
                 resolvedTypeName = typeNameAllocator.AllocateNested(typeName, property.Key);
                 results.AddRange(ProcessSchema(resolvedTypeName, property.Value, documentName, typeNameAllocator));

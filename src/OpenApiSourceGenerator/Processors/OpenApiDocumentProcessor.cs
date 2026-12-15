@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Microsoft.OpenApi;
 using OpenApiSourceGenerator.Generators;
+using OpenApiSourceGenerator.Mappers;
 using OpenApiSourceGenerator.Model;
 
 namespace OpenApiSourceGenerator.Processors;
@@ -27,7 +28,7 @@ public class OpenApiDocumentProcessor
 
         // Materialized so every component claims its name before any inline type is named
         var declaredSchemas = schemas
-            .Where(schema => schema.Value.Type is JsonSchemaType.Object || EnumGenerator.IsEnumSchema(schema.Value))
+            .Where(schema => TypeMapper.GetNonNullableType(schema.Value.Type) is JsonSchemaType.Object || EnumGenerator.IsEnumSchema(schema.Value))
             .Select(schema => (TypeName: typeNameAllocator.Allocate(schema.Key), schema.Value))
             .ToList();
 

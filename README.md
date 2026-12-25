@@ -201,3 +201,15 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 ## Contributing
 
 Contributions are welcome! Please feel free to submit a Pull Request.
+
+### Dependabot lock files
+
+The Dependabot lock-file workflow restores Dependabot pull requests without write
+credentials and commits updated NuGet lock files using a GitHub App. Install an
+App with repository **Contents: read and write** and **Pull requests: read**
+permissions. Set the repository variable `DEPENDABOT_LOCK_APP_ID` to its App ID
+and the Actions secret `DEPENDABOT_LOCK_APP_PRIVATE_KEY` to its private key.
+The workflow becomes active after it is merged into the default branch. CI
+continues to verify the committed lock files with `dotnet restore --locked-mode`.
+Lock files produced by the pull request's restore are committed as data and
+should be reviewed as part of the pull request.

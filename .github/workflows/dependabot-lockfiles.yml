@@ -1,0 +1,62 @@
+name: Restore Dependabot lock files
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependabot-lockfiles-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  restore:
+    if: >-
+      github.event.pull_request.user.login == 'dependabot[bot]' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      startsWith(github.event.pull_request.head.ref, 'dependabot/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - name: Restore pull request without credentials
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          git init "$RUNNER_TEMP/pr"
+          git -C "$RUNNER_TEMP/pr" remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          git -C "$RUNNER_TEMP/pr" fetch --depth 1 origin "$HEAD_SHA"
+          git -C "$RUNNER_TEMP/pr" checkout --detach FETCH_HEAD
+          cd "$RUNNER_TEMP/pr"
+          dotnet restore --force-evaluate
+      - name: Package lock files
+        working-directory: ${{ runner.temp }}/pr
+        run: |
+          python3 - <<'PY'
+          import base64
+          import json
+          import os
+          import subprocess
+          from pathlib import Path
+
+          paths = subprocess.check_output(
+              ["git", "ls-files", "-z", "--", "**/packages.lock.json"]
+          ).decode().split("\0")
+          locks = {
+              path: base64.b64encode(Path(path).read_bytes()).decode()
+              for path in paths if path
+          }
+          if not locks:
+              raise SystemExit("No tracked NuGet lock files found")
+          Path(os.environ["RUNNER_TEMP"], "nuget-lockfiles.json").write_text(json.dumps(locks))
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: nuget-lockfiles
+          path: ${{ runner.temp }}/nuget-lockfiles.json
+          if-no-files-found: error
+          retention-days: 1

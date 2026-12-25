@@ -23,6 +23,8 @@ jobs:
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 10.0.x
+      - name: Test lock-file automation
+        run: python3 -m unittest discover -s .github/scripts -p 'test_*.py'
       - name: Restore dependencies
         run: dotnet restore --locked-mode
       - name: Build
